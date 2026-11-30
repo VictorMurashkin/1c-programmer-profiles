@@ -638,19 +638,25 @@ export function SkillTree({
     setSelectedId(id);
   };
 
-  /** Отбор стоит в шапке первого холста: отдельной полосы текста над деревом нет. */
+  /**
+   * Отбор стоит в шапке первого холста. «По профилю» — должность, цель ИПР и отметки
+   * с предпосылками (ADR 0009). «Весь справочник» добавляет навыки вне этого набора.
+   */
+  const setScope = (all: boolean) => {
+    setShowAll(all);
+    setLegend(null);
+  };
   const filter = (
-    <label className="skill-tree-filter">
-      <input
-        type="checkbox"
-        checked={showAll}
-        onChange={(event) => {
-          setShowAll(event.target.checked);
-          setLegend(null);
-        }}
-      />
-      Показывать всё дерево
-    </label>
+    <div className="skill-tree-filter" role="radiogroup" aria-label="Отбор навыков">
+      <label title="Должность, цель ИПР и отмеченные навыки вместе с предпосылками">
+        <input type="radio" name="skill-tree-scope" checked={!showAll} onChange={() => setScope(false)} />
+        По профилю
+      </label>
+      <label title="Все навыки справочника, в том числе вне должности и цели">
+        <input type="radio" name="skill-tree-scope" checked={showAll} onChange={() => setScope(true)} />
+        Весь справочник
+      </label>
+    </div>
   );
 
   /** Первый показанный раздел заводит отбор в своей шапке, остальные холсты идут без повтора. */

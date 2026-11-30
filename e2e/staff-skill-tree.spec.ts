@@ -430,9 +430,10 @@ test("заливка узла — пометка, панель показыва�
 
   await skillNode(page, PROGRAMMING.id).click();
   await expect(panel.getByTestId("skill-panel-level")).toHaveText("Должность: базовый уровень, цель ИПР — уверенный");
-  await expect(panel.getByTestId("skill-panel-criteria")).toContainText(
-    "Структурный подход к решению задач, отладке и исправлению ошибок",
-  );
+  const criteria = panel.getByTestId("skill-panel-criteria");
+  await expect(criteria).toContainText("Структурный подход к решению задач, отладке и исправлению ошибок");
+  await expect(criteria.locator("li")).toHaveCount(6);
+  await expect(criteria.locator("li").nth(1)).toContainText("Отличие серверного вызова от клиентского");
   await expect(panel.getByRole("link", { name: MATERIAL })).toHaveAttribute("href", MATERIAL_URL);
   await expect(panel.getByTestId("skill-panel-rows")).toContainText(GOAL_ITEM);
   await expect(panel.getByTestId("skill-panel-rows")).toContainText("до 01.03.2026");
@@ -654,15 +655,16 @@ test("пометка вне профиля остаётся в дереве, о�
   await expect(page.locator('[data-plan-state]:not([data-plan-state="none"])')).toHaveCount(0);
 });
 
-test("отбор «Мои» убирает чужие ветви, переключатель открывает всё дерево", async ({ page }) => {
+test("отбор «По профилю» убирает чужие ветви, «Весь справочник» открывает всё дерево", async ({ page }) => {
   await login(page, STUDENT);
   await page.goto("/me/skills");
+  await expect(page.getByRole("link", { name: "Сотрудники" })).toHaveCount(0);
   const nodes = page.locator('[data-testid^="skill-node-"]');
   await expect(nodes.first()).toBeVisible();
   const filtered = await nodes.count();
   expect(filtered).toBeLessThan(SKILL_COUNT);
 
-  await page.getByLabel("Показывать всё дерево").check();
+  await page.getByRole("radio", { name: "Весь справочник" }).check();
   await expect(nodes).toHaveCount(SKILL_COUNT);
   await expectPrerequisiteLayers(page);
 
@@ -676,13 +678,14 @@ test("отбор «Мои» убирает чужие ветви, переклю
   // а не из data-relation и data-mark тех же узлов: иначе неверная классификация спрячется в ожидании.
   const expected = seededChain(["junior", "programmer"], [TESTING.id, OBUCHAEMOST]);
 
-  await page.getByLabel("Показывать всё дерево").uncheck();
+  await page.getByRole("radio", { name: "По профилю" }).check();
   await expect(nodes).toHaveCount(expected.size);
   expect(await boardIds(page.locator(".skill-tree-layout"))).toEqual([...expected].sort());
 });
 
 test("гость уходит на вход, чужой сотрудник дерево и пометки не видит", async ({ page }) => {
   await page.goto("/people");
+  await expect(page.getByRole("link", { name: "Сотрудники" })).toBeVisible();
   const studentHref = await page.getByRole("link", { name: STUDENT.name, exact: true }).getAttribute("href");
   expect(studentHref).toBeTruthy();
   await page.goto(studentHref!);
@@ -771,14 +774,14 @@ test("левая колонка: легенда, статистика по от�
   expect(filtered.motto).toBeTruthy();
 
   // Чекбокс меняет набор узлов, счётчики и процент пересчитываются по нему.
-  await page.getByLabel("Показывать всё дерево").check();
+  await page.getByRole("radio", { name: "Весь справочник" }).check();
   await expect(page.locator(SKILL_NODES)).toHaveCount(SKILL_COUNT);
   const all = await expectCountersMatchBoard(page);
   expect(all.total).toBe(SKILL_COUNT);
   expect(all.total).toBeGreaterThan(filtered.total);
   expect(all.motto).toBe(filtered.motto);
 
-  await page.getByLabel("Показывать всё дерево").uncheck();
+  await page.getByRole("radio", { name: "По профилю" }).check();
   await expect(page.locator(SKILL_NODES)).toHaveCount(filtered.total);
   await expectCountersMatchBoard(page);
 });

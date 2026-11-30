@@ -348,6 +348,7 @@ test("критерий 1: руководитель открывает дерев
   // Личная пометка с пояснением: её не должен увидеть никто, кроме автора (ADR 0007).
   await logout(page);
   await login(page, STAFF);
+  await expect(page.getByRole("link", { name: "Сотрудники" })).toHaveCount(0);
   await page.goto("/me/skills");
   const markPanel = await openNode(page, MARKED);
   await savePost(page, () => markPanel.getByLabel(/^Статус:/).selectOption("has"));
@@ -363,6 +364,7 @@ test("критерий 1: руководитель открывает дерев
 
   await logout(page);
   await login(page, MANAGER);
+  await expect(page.getByRole("link", { name: "Сотрудники" })).toBeVisible();
 
   // Вход в дерево — из карточки сотрудника, не по адресу из головы.
   await page.goto(`/people/${staffId}`);

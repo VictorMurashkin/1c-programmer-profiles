@@ -152,9 +152,7 @@ export function SkillNodePanel({
       <section>
         <h3 className="skill-card__label">Критерий</h3>
         {node.criteria ? (
-          <p className="skill-card__text" data-testid="skill-panel-criteria">
-            {node.criteria}
-          </p>
+          <CriteriaText text={node.criteria} />
         ) : (
           <p className="skill-card__note">Критерий не заполнен.</p>
         )}
@@ -265,5 +263,27 @@ export function SkillNodePanel({
         )}
       </section>
     </aside>
+  );
+}
+
+/** Критерий профиля — несколько ожиданий через перевод строки. Каждое — отдельный пункт. */
+function CriteriaText({ text }: { text: string }) {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (lines.length <= 1) {
+    return (
+      <p className="skill-card__text" data-testid="skill-panel-criteria">
+        {lines[0] ?? text}
+      </p>
+    );
+  }
+  return (
+    <ul className="skill-card__criteria" data-testid="skill-panel-criteria">
+      {lines.map((line, index) => (
+        <li key={index}>{line}</li>
+      ))}
+    </ul>
   );
 }
