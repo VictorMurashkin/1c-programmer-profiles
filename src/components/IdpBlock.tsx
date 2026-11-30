@@ -10,6 +10,7 @@ import {
 } from "@/app/idp-actions";
 import type { SessionEmployee } from "@/lib/auth";
 import { formatIsoDate } from "@/lib/dates";
+import { previousCompetencies } from "@/lib/gap";
 import { canManageEmployee, canTickIdpItem } from "@/lib/invariants";
 import {
   getActiveIdp,
@@ -115,8 +116,12 @@ export function IdpBlock({
   const links = listCompetencyLinks();
   const prompts = listItemQuestionPrompts(items.map((item) => item.id));
   const attempts = listItemAttemptState(items.map((item) => item.id));
+  const earlier = previousCompetencies(idp.sourceJobId, idp.targetJobId).filter(
+    (item) => !pool.some((row) => row.competencyId === item.competencyId),
+  );
   const competencyName = new Map(pool.map((row) => [row.competencyId, row.competencyName]));
-  const catalog = listActiveIdpAssignmentsFor(pool.map((row) => row.competencyId)).map((assignment) => ({
+  for (const row of earlier) competencyName.set(row.competencyId, row.competencyName);
+  const catalog = listActiveIdpAssignmentsFor([...competencyName.keys()]).map((assignment) => ({
     ...assignment,
     competencyName: competencyName.get(assignment.competencyId) ?? assignment.competencyId,
   }));
@@ -263,8 +268,8 @@ export function IdpBlock({
             Заданий пока нет. ИПР станет выполненным, когда добавите хотя бы одно и примете все.
           </p>
         ) : null}
-        {(manage || reopen) && pool.length > 0 ? (
-          <AddIdpItemForm idpId={idp.id} pool={pool} catalog={catalog} />
+        {(manage || reopen) && (pool.length > 0 || earlier.length > 0) ? (
+          <AddIdpItemForm idpId={idp.id} pool={pool} earlier={earlier} catalog={catalog} />
         ) : null}
         {manage && pool.length === 0 ? (
           <p className="muted">В пуле нет компетенций. Нажмите «Обновить доступные компетенции».</p>

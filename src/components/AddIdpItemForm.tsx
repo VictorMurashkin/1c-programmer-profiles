@@ -6,21 +6,35 @@ import { ActionForm } from "@/components/ActionForm";
 import { DateField } from "@/components/DateField";
 
 type PoolRow = { competencyId: string; competencyName: string; requiredLevel: number | null };
+
+function option(row: PoolRow) {
+  return (
+    <option key={row.competencyId} value={row.competencyId}>
+      {row.competencyName}
+      {row.requiredLevel != null ? ` · ур. ${row.requiredLevel}` : ""}
+    </option>
+  );
+}
 type CatalogRow = { id: string; name: string; competencyId: string; competencyName: string; level: number | null };
 
 export function AddIdpItemForm({
   idpId,
   pool,
+  earlier,
   catalog,
 }: {
   idpId: string;
   pool: PoolRow[];
+  earlier: PoolRow[];
   catalog: CatalogRow[];
 }) {
-  const [competencyId, setCompetencyId] = useState(pool[0]?.competencyId ?? "");
+  const [competencyId, setCompetencyId] = useState(pool[0]?.competencyId ?? earlier[0]?.competencyId ?? "");
   const [fromCatalog, setFromCatalog] = useState(false);
   const [level, setLevel] = useState("1");
-  const bar = pool.find((row) => row.competencyId === competencyId)?.requiredLevel ?? null;
+  const selected =
+    pool.find((row) => row.competencyId === competencyId) ??
+    earlier.find((row) => row.competencyId === competencyId);
+  const bar = selected?.requiredLevel ?? null;
   const choices = [1, 2, 3].filter((item) => bar == null || item <= bar);
   const levelValue = choices.some((item) => String(item) === level) ? level : String(choices[0] ?? "");
   const visible = catalog.filter(
@@ -54,12 +68,10 @@ export function AddIdpItemForm({
             setFromCatalog(false);
           }}
         >
-          {pool.map((row) => (
-            <option key={row.competencyId} value={row.competencyId}>
-              {row.competencyName}
-              {row.requiredLevel != null ? ` · ур. ${row.requiredLevel}` : ""}
-            </option>
-          ))}
+          {pool.length > 0 ? <optgroup label="Разрыв">{pool.map((row) => option(row))}</optgroup> : null}
+          {earlier.length > 0 ? (
+            <optgroup label="Предыдущие должности">{earlier.map((row) => option(row))}</optgroup>
+          ) : null}
         </select>
       </label>
       <label className="lbl">
