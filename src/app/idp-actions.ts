@@ -12,9 +12,11 @@ import {
   idpItemOptions,
   idpItemQuestions,
   idpItems,
+  idpPool,
   idps,
 } from "@/db/schema";
 import { requireEmployee, type SessionEmployee } from "@/lib/auth";
+import { previousCompetencies } from "@/lib/gap";
 import { syncEmployeeAchievements } from "@/lib/achievement-rules";
 import {
   expandIdpPool,
@@ -141,10 +143,25 @@ function requireActiveManagedIdp(actor: SessionEmployee, idpId: string) {
   return idp;
 }
 
-function poolRow(idpId: string, competencyId: string) {
-  const row = listIdpPool(idpId).find((item) => item.competencyId === competencyId);
-  if (!row) throw new InvariantError("Этой компетенции нет в разрыве этого ИПР");
-  return row;
+function poolForNewItem(
+  idp: { id: string; sourceJobId: string; targetJobId: string },
+  competencyId: string,
+) {
+  const existing = listIdpPool(idp.id).find((item) => item.competencyId === competencyId);
+  if (existing) return { row: existing, insert: false };
+  const earlier = previousCompetencies(idp.sourceJobId, idp.targetJobId).find(
+    (item) => item.competencyId === competencyId,
+  );
+  if (!earlier) throw new InvariantError("Эту компетенцию нельзя добавить в этот план");
+  return {
+    row: {
+      idpId: idp.id,
+      competencyId: earlier.competencyId,
+      competencyName: earlier.competencyName,
+      requiredLevel: earlier.requiredLevel,
+    },
+    insert: true,
+  };
 }
 
 export async function createIdpAction(_prev: ActionResult, formData: FormData, retried = false): Promise<ActionResult> {
@@ -232,7 +249,7 @@ export async function addIdpItemAction(_prev: ActionResult, formData: FormData, 
       const assignmentId = String(formData.get("assignmentId") ?? "").trim();
       const dueOn = parseOptionalDue(String(formData.get("dueOn") ?? ""), idp.periodStart, idp.periodEnd);
       const db = getDb();
-      const pool = poolRow(idp.id, competencyIdRaw);
+      const pool = poolForNewItem(idp, competencyIdRaw);
       assertAssignableCompetency(competencyIdRaw);
       let competencyId = competencyIdRaw;
       let assignmentName: string;
@@ -253,7 +270,7 @@ export async function addIdpItemAction(_prev: ActionResult, formData: FormData, 
         learnText = catalog.learnText;
         verifyText = catalog.verifyText;
         catalogId = catalog.id;
-        assignmentLevel = levelForPool(catalog.level, pool.requiredLevel, "Сначала задайте уровень на карточке задания");
+        assignmentLevel = levelForPool(catalog.level, pool.row.requiredLevel, "Сначала задайте уровень на карточке задания");
       } else {
         const texts = readAssignmentTexts(formData);
         const existing = listActiveIdpAssignments(competencyId).find(
@@ -264,9 +281,9 @@ export async function addIdpItemAction(_prev: ActionResult, formData: FormData, 
           learnText = existing.learnText;
           verifyText = existing.verifyText;
           catalogId = existing.id;
-          assignmentLevel = levelForPool(existing.level, pool.requiredLevel, "Сначала задайте уровень на карточке задания");
+          assignmentLevel = levelForPool(existing.level, pool.row.requiredLevel, "Сначала задайте уровень на карточке задания");
         } else {
-          const level = levelForPool(parseAssignmentLevel(formData), pool.requiredLevel, "Нужен уровень задания");
+          const level = levelForPool(parseAssignmentLevel(formData), pool.row.requiredLevel, "Нужен уровень задания");
           const created = insertCatalogAssignment(competencyId, texts, level);
           assignmentName = created.name;
           learnText = created.learnText;
@@ -277,14 +294,15 @@ export async function addIdpItemAction(_prev: ActionResult, formData: FormData, 
       }
       getSqlite()
         .transaction(() => {
+          if (pool.insert) db.insert(idpPool).values(pool.row).run();
           const item = db
             .insert(idpItems)
             .values({
               idpId: idp.id,
               assignmentId: catalogId,
               competencyId,
-              competencyName: pool.competencyName,
-              requiredLevel: pool.requiredLevel,
+              competencyName: pool.row.competencyName,
+              requiredLevel: pool.row.requiredLevel,
               assignmentName,
               assignmentLevel,
               learnText,
