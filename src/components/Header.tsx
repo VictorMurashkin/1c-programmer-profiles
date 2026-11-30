@@ -37,7 +37,7 @@ export function Header({
               Задания
             </a>
           ) : null}
-          {employee?.isAdmin || employee ? (
+          {catalog ? (
             <a href="/people" className="nav-link">
               Сотрудники
             </a>
