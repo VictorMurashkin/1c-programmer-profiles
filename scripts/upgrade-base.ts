@@ -122,6 +122,7 @@ function main() {
         .values([
           {
             idpId: "idp-active",
+            kind: "assignment",
             assignmentId: "asg-1",
             competencyId: skills[0].competencyId,
             competencyName: skills[0].competencyName,
@@ -138,6 +139,7 @@ function main() {
           },
           {
             idpId: "idp-active",
+            kind: "assignment",
             assignmentId: null,
             competencyId: skills[1].competencyId,
             competencyName: skills[1].competencyName,
@@ -151,6 +153,24 @@ function main() {
             acceptedById: null,
             acceptedAt: null,
             sortOrder: 1,
+          },
+          {
+            // Строка по компетенции без задания (ADR 0012): одно текстовое поле, теста нет.
+            idpId: "idp-active",
+            kind: "competency",
+            assignmentId: null,
+            competencyId: skills[2].competencyId,
+            competencyName: skills[2].competencyName,
+            requiredLevel: skills[2].level,
+            assignmentName: "Практика на проекте",
+            assignmentLevel: null,
+            learnText: "",
+            verifyText: "",
+            dueOn: null,
+            status: "not_started",
+            acceptedById: null,
+            acceptedAt: null,
+            sortOrder: 2,
           },
         ])
         .returning({ id: idpItems.id, assignmentId: idpItems.assignmentId })
@@ -205,7 +225,7 @@ function main() {
     .deferred(null);
 
   console.log(
-    "upgrade base: employees=4 idps=2 idp_assignments=3 idp_pool=3 idp_items=2 employee_competency_marks=2 competency_links=2 idp_assignment_questions=1 idp_item_questions=1 idp_item_attempts=1 achievements=30 employee_achievements=2 employee_competency_confirmations=2",
+    "upgrade base: employees=4 idps=2 idp_assignments=3 idp_pool=3 idp_items=3 employee_competency_marks=2 competency_links=2 idp_assignment_questions=1 idp_item_questions=1 idp_item_attempts=1 achievements=30 employee_achievements=2 employee_competency_confirmations=2",
   );
 }
 
