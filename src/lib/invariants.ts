@@ -214,6 +214,16 @@ export function canTickIdpItem(actor: SessionEmployee, employeeId: string): bool
   return canManageEmployee(actor, employeeId);
 }
 
+/**
+ * Пометки сотрудника видит он сам и его прямой руководитель (ADR 0007, issue #170). Админ видит их,
+ * только если он и есть прямой руководитель: не вся цепочка и не каждый, кому доступна карточка.
+ */
+export function canReadEmployeeMarks(actor: SessionEmployee, employeeId: string): boolean {
+  if (actor.id === employeeId) return true;
+  const target = getDb().select().from(employees).where(eq(employees.id, employeeId)).get();
+  return Boolean(target && target.managerId === actor.id);
+}
+
 export function canEditAssignmentCatalog(actor: SessionEmployee): boolean {
   if (actor.isAdmin) return true;
   return Boolean(getDb().select().from(employees).where(eq(employees.managerId, actor.id)).get());

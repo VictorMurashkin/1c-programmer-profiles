@@ -21,7 +21,7 @@ import {
 import { useThemeMode } from "@/components/useThemeMode";
 import { SkillIcon } from "@/components/skill-icons";
 import { levelLabel, levelShort, SkillNodePanel } from "@/components/SkillNodePanel";
-import type { SkillConfirmationView } from "@/lib/skill-tree-snapshot";
+import type { SkillConfirmationView, SkillTreeMarkAccess } from "@/lib/skill-tree-snapshot";
 import { skillTreeStats, type SkillTreeData, type SkillTreeNode } from "@/lib/skill-tree";
 import { buildPrerequisiteTree } from "@/lib/skill-tree-graph";
 import { layoutSkillTree } from "@/lib/skill-tree-layout";
@@ -70,8 +70,8 @@ const LEGEND_MATCH: Record<LegendKey, (node: SkillTreeNode) => boolean> = {
 const TOPIC_COUNT = 6;
 
 /**
- * Режим просмотра чужого сотрудника (issue #133): личного слоя в данных нет вовсе (ADR 0007),
- * в панели узла вместо пометки стоит подтверждение. `confirmations` — только действующие записи.
+ * Режим просмотра чужого сотрудника (issue #133): в панели узла вместо пометки стоит подтверждение.
+ * `confirmations` — только действующие записи.
  */
 export type SkillTreeReview = {
   employeeId: string;
@@ -80,11 +80,24 @@ export type SkillTreeReview = {
   confirmations: Record<string, SkillConfirmationView>;
 };
 
-type SkillNodeData = { skill: SkillTreeNode; depth: number; topic: number; selected: boolean; review: boolean };
+/**
+ * Что видно из личного слоя (ADR 0007, issue #170): `edit` — свои пометки с формой, `read` — пометки
+ * прямого подчинённого без полей ввода, `hidden` — пометок нет ни в данных, ни в разметке.
+ * Тип объявлен в снимке дерева: его читает и страница, и панель узла.
+ */
+
+type SkillNodeData = {
+  skill: SkillTreeNode;
+  depth: number;
+  topic: number;
+  selected: boolean;
+  review: boolean;
+  marks: boolean;
+};
 
 /** Узел дерева: бейдж темы, название, требование должности и шаг плана. */
 function SkillNodeView({ data }: NodeProps) {
-  const { skill, depth, topic, selected, review } = data as unknown as SkillNodeData;
+  const { skill, depth, topic, selected, review, marks } = data as unknown as SkillNodeData;
   const mark = skill.mark || "none";
   const planNote =
     skill.plan.total === 0
@@ -95,10 +108,12 @@ function SkillNodeView({ data }: NodeProps) {
           ? `принято ${skill.plan.accepted} из ${skill.plan.total}`
           : PLAN_LABEL[skill.plan.state];
 
-  // В просмотре чужого дерева пометок нет: вместо них в подписи узла — подтверждение.
-  const ariaLabel = review
-    ? `${skill.name}: ${levelLabel(skill)}, ${skill.confirmed ? "компетенция подтверждена" : "компетенция не подтверждена"}`
-    : `${skill.name}: ${levelLabel(skill)}, пометка ${MARK_LABEL[mark] ?? "не отмечено"}`;
+  // Пометок нет только в режиме `hidden`: тогда в подписи узла стоит подтверждение.
+  const ariaLabel = marks
+    ? `${skill.name}: ${levelLabel(skill)}, пометка ${MARK_LABEL[mark] ?? "не отмечено"}`
+    : review
+      ? `${skill.name}: ${levelLabel(skill)}, ${skill.confirmed ? "компетенция подтверждена" : "компетенция не подтверждена"}`
+      : `${skill.name}: ${levelLabel(skill)}`;
 
   return (
     <div
@@ -206,8 +221,12 @@ type BoardProps = {
   topicOf: Map<string, number>;
   /** Предпосылка выбранного навыка: из неё панель ведёт на соседний узел. */
   prerequisiteOf: Map<string, { id: string; name: string }>;
-  /** Просмотр чужого сотрудника: пометок нет, в панели — подтверждение (issue #133). */
+  /** Просмотр чужого сотрудника: подтверждение в панели и права на карточку (issue #133). */
   review: SkillTreeReview | null;
+  /** Что видно из личного слоя: правка, чтение или ничего (ADR 0007, issue #170). */
+  markAccess: SkillTreeMarkAccess;
+  /** Владелец пометок в режиме правки: форма отправляет его, сервер сверяет с вошедшим. */
+  markOwnerId: string;
 };
 
 /** Один холст раздела: своя раскладка, свой зум и своя панель узла. */
@@ -225,6 +244,8 @@ function SkillBoard({
   topicOf,
   prerequisiteOf,
   review,
+  markAccess,
+  markOwnerId,
 }: BoardProps) {
   const theme = useThemeMode();
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -260,6 +281,7 @@ function SkillBoard({
           topic: node.groupId ? (topicOf.get(node.groupId) ?? -1) : -1,
           selected: node.id === selectedId,
           review: review !== null,
+          marks: markAccess !== "hidden",
         },
         style: { width: NODE_W, height: NODE_H },
         className: dimmed ? "skill-dim" : highlight !== null ? "skill-lit" : undefined,
@@ -298,7 +320,7 @@ function SkillBoard({
     });
 
     return { nodes: flowNodes, edges };
-  }, [highlight, nodes, review, selectedId, topicOf, tree]);
+  }, [highlight, markAccess, nodes, review, selectedId, topicOf, tree]);
 
   /**
    * Панель перекрывает правый край холста. Если выбранный узел оказался под ней,
@@ -428,6 +450,8 @@ function SkillBoard({
               planId={data.planId}
               prerequisite={prerequisiteOf.get(selected.id) ?? null}
               onOpenPrerequisite={onSelect}
+              markAccess={markAccess}
+              markOwnerId={markOwnerId}
               review={
                 review
                   ? {
@@ -455,15 +479,22 @@ export function SkillTree({
   data,
   motto,
   review = null,
+  markAccess = "edit",
+  markOwnerId = "",
 }: {
   data: SkillTreeData;
   motto: string;
   review?: SkillTreeReview | null;
+  markAccess?: SkillTreeMarkAccess;
+  /** id вошедшего: его отправляет форма пометки, чтобы сервер отклонил запись за другого. */
+  markOwnerId?: string;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [legend, setLegend] = useState<LegendKey | null>(null);
   const [showAll, setShowAll] = useState(false);
 
+  /** Пометки вообще видны: в режиме `hidden` их нет ни в данных, ни в легенде, ни в счётчиках. */
+  const marksVisible = markAccess !== "hidden";
   const tree = useMemo(() => buildPrerequisiteTree(data.nodes.map((node) => node.id)), [data.nodes]);
 
   /** Навыки должности и цели с предками: это основной холст. */
@@ -481,12 +512,12 @@ export function SkillTree({
     () =>
       withAncestors(
         data.nodes
-          // В просмотре чужого сотрудника пометок в данных нет: навык держит только подтверждение.
-          .filter((node) => (node.confirmed || (!review && node.mark !== "")) && !profileChain.has(node.id))
+          // В режиме `hidden` пометок в данных нет: навык держит только подтверждение.
+          .filter((node) => (node.confirmed || (marksVisible && node.mark !== "")) && !profileChain.has(node.id))
           .map((node) => node.id),
         tree.parentOf,
       ),
-    [data.nodes, profileChain, review, tree],
+    [data.nodes, marksVisible, profileChain, tree],
   );
 
   const shown = useMemo(() => {
@@ -530,10 +561,15 @@ export function SkillTree({
   const legendCount = useMemo(() => {
     const counts = {} as Record<LegendKey, number>;
     for (const key of Object.keys(LEGEND_MATCH) as LegendKey[]) {
+      // В режиме `hidden` записей пометок нет: их счётчик остаётся нулевым и кнопки не появляются.
+      if (!marksVisible && key !== "confirmed" && key !== "plan") {
+        counts[key] = 0;
+        continue;
+      }
       counts[key] = shown.filter(LEGEND_MATCH[key]).length;
     }
     return counts;
-  }, [shown]);
+  }, [marksVisible, shown]);
 
   /** Счётчики колонки: считаются по тому же отбору, что и холсты. */
   const stats = useMemo(() => skillTreeStats(shown), [shown]);
@@ -680,6 +716,8 @@ export function SkillTree({
             topicOf={topicOf}
             prerequisiteOf={prerequisiteOf}
             review={review}
+            markAccess={markAccess}
+            markOwnerId={markOwnerId}
           />
         ) : null}
 
@@ -698,6 +736,8 @@ export function SkillTree({
             topicOf={topicOf}
             prerequisiteOf={prerequisiteOf}
             review={review}
+            markAccess={markAccess}
+            markOwnerId={markOwnerId}
           />
         ) : null}
 
@@ -717,11 +757,13 @@ export function SkillTree({
               topicOf={topicOf}
               prerequisiteOf={prerequisiteOf}
               review={review}
+              markAccess={markAccess}
+              markOwnerId={markOwnerId}
             />
             <p className="skill-group-note">
-              {review
-                ? "Навыки вне должности и цели ИПР остаются здесь, пока у них стоит подтверждение."
-                : "Навыки вне должности и цели ИПР остаются здесь, пока стоит пометка или подтверждение."}
+              {marksVisible
+                ? "Навыки вне должности и цели ИПР остаются здесь, пока стоит пометка или подтверждение."
+                : "Навыки вне должности и цели ИПР остаются здесь, пока у них стоит подтверждение."}
             </p>
           </section>
         ) : null}
@@ -733,15 +775,15 @@ export function SkillTree({
         <section className="skill-sidebar__block">
           <h2 className="skill-sidebar__title">Легенда</h2>
           <ul className="skill-legend" aria-label="Обозначения дерева: выберите запись, чтобы выделить её узлы">
-            {/* В просмотре чужого сотрудника легенды пометок нет: их не видит никто, кроме автора (ADR 0007). */}
-            {review ? null : (
+            {/* В режиме `hidden` легенды пометок нет: их не видит никто, кроме автора и прямого руководителя (ADR 0007). */}
+            {marksVisible ? (
               <>
                 {legendButton("has", "есть", "skill-legend__swatch--has")}
                 {legendButton("in_progress", "в процессе", "skill-legend__swatch--progress")}
                 {legendButton("lacks", "нет", "skill-legend__swatch--lacks")}
                 {legendButton("none", "без пометки", "skill-legend__swatch--none")}
               </>
-            )}
+            ) : null}
             {legendButton("confirmed", "подтверждено приёмкой или вручную", "skill-legend__swatch--star")}
             {legendButton("plan", "шаг ИПР", "skill-legend__swatch--plan")}
             <li>
@@ -758,7 +800,7 @@ export function SkillTree({
             <li>
               <span className="skill-legend__note">
                 Нажмите на навык — панель справа покажет{" "}
-                {review ? "критерий, материалы, подтверждение и строки плана." : "критерий, материалы, пометку и строки плана."}
+                {marksVisible ? "критерий, материалы, пометку и строки плана." : "критерий, материалы, подтверждение и строки плана."}
               </span>
             </li>
           </ul>
@@ -775,26 +817,26 @@ export function SkillTree({
           <dl className="skill-stats__grid">
             <dt>Всего навыков</dt>
             <dd data-testid="skill-stat-total">{stats.total}</dd>
-            {review ? null : (
+            {marksVisible ? (
               <>
                 <dt>Освоено</dt>
                 <dd data-testid="skill-stat-mastered">{stats.mastered}</dd>
               </>
-            )}
+            ) : null}
             <dt>В плане</dt>
             <dd data-testid="skill-stat-plan">{stats.inPlan}</dd>
-            {review ? null : (
+            {marksVisible ? (
               <>
                 <dt>Прогресс</dt>
                 <dd data-testid="skill-stat-progress">{stats.progress}%</dd>
               </>
-            )}
+            ) : null}
           </dl>
-          {review ? (
+          {marksVisible ? null : (
             <p className="muted" data-testid="skill-stat-privacy">
               Пометки сотрудника видны только ему.
             </p>
-          ) : null}
+          )}
         </section>
 
         <p className="skill-sidebar__motto" data-testid="skill-motto">

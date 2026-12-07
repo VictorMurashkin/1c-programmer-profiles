@@ -22,11 +22,14 @@ function isMarkStatus(value: string): value is MarkStatus {
  * Свой FormData вместо `<form action>`: иначе useActionState сбрасывает форму к defaultValue.
  */
 export function SkillMarkForm({
+  employeeId,
   competencyId,
   name,
   status,
   note,
 }: {
+  /** Автор пометки: сервер принимает запись только за себя, подложенный чужой id отклоняет. */
+  employeeId: string;
   competencyId: string;
   name: string;
   status: string;
@@ -46,6 +49,7 @@ export function SkillMarkForm({
 
   function send(nextStatus: MarkStatus, nextNote: string) {
     const data = new FormData();
+    data.set("employeeId", employeeId);
     data.set("competencyId", competencyId);
     data.set("status", nextStatus);
     data.set("note", nextStatus ? nextNote : "");

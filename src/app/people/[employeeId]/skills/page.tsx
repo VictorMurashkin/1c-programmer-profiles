@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { SkillTree } from "@/components/SkillTree";
 import { getSessionEmployee } from "@/lib/auth";
-import { canManageEmployee, canViewEmployee } from "@/lib/invariants";
+import { canManageEmployee, canReadEmployeeMarks, canViewEmployee } from "@/lib/invariants";
 import { getEmployee } from "@/lib/queries";
 import { SKILL_TREE_MOTTO, loadSkillTreeSnapshot } from "@/lib/skill-tree-snapshot";
 
@@ -9,9 +9,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Дерево навыков сотрудника в контексте карточки: руководитель и админ видят профиль, цель ИПР,
- * предпосылки и подтверждения, но не личные пометки (ADR 0007). Сам сотрудник тоже может открыть
- * страницу — она покажет то же дерево без личного слоя, пометки ведутся на `/me/skills`.
+ * Дерево навыков сотрудника в контексте карточки: профиль, цель ИПР, предпосылки и подтверждения.
+ * Личные пометки видит прямой руководитель сотрудника — только на чтение (ADR 0007, issue #170).
+ * Админ, который не является прямым руководителем, пометок не видит. Сам сотрудник на этом маршруте
+ * тоже видит дерево без личного слоя: свои пометки он ведёт на `/me/skills`.
  * Права те же, что у карточки: остальным 404, гостю — вход.
  */
 export default async function EmployeeSkillTreePage({ params }: { params: Promise<{ employeeId: string }> }) {
@@ -23,8 +24,10 @@ export default async function EmployeeSkillTreePage({ params }: { params: Promis
   if (!canViewEmployee(actor, employeeId)) notFound();
 
   const manage = canManageEmployee(actor, row.id);
-  const snapshot = loadSkillTreeSnapshot(row.id, row.jobId, "review");
-  const empty = !snapshot.hasProfile && !snapshot.hasConfirmed;
+  // Прямой руководитель читает пометки подчинённого; маршрут самого сотрудника личного слоя не даёт.
+  const marksRead = actor.id !== row.id && canReadEmployeeMarks(actor, row.id);
+  const snapshot = loadSkillTreeSnapshot(row.id, row.jobId, marksRead ? "manager" : "review");
+  const empty = !snapshot.hasProfile && !snapshot.hasConfirmed && !snapshot.hasMarks;
 
   return (
     <article className="space-y-6">
@@ -44,6 +47,7 @@ export default async function EmployeeSkillTreePage({ params }: { params: Promis
           data={snapshot.data}
           motto={SKILL_TREE_MOTTO}
           review={{ employeeId: row.id, canManage: manage, confirmations: snapshot.confirmations }}
+          markAccess={marksRead ? "read" : "hidden"}
         />
       )}
       <div className="skill-notes" data-testid="skill-notes">
@@ -57,8 +61,9 @@ export default async function EmployeeSkillTreePage({ params }: { params: Promis
           </p>
         ) : null}
         <p className="muted">
-          Личные пометки сотрудника здесь не показываются: их видит только он сам. Звезда — подтверждение приёмкой
-          ИПР или вручную; у ручной записи в панели навыка видны основание, дата и автор, у приёмки — ссылка на план.
+          {marksRead
+            ? "Пометки сотрудника видит его прямой руководитель — только на чтение. Звезда — подтверждение приёмкой ИПР или вручную; у ручной записи в панели навыка видны основание, дата и автор, у приёмки — ссылка на план."
+            : "Личные пометки сотрудника здесь не показываются: их видит он сам и его прямой руководитель. Звезда — подтверждение приёмкой ИПР или вручную; у ручной записи в панели навыка видны основание, дата и автор, у приёмки — ссылка на план."}
         </p>
       </div>
     </article>

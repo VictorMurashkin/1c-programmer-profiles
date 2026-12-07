@@ -461,6 +461,12 @@ export async function setCompetencyMarkAction(
 ): Promise<ActionResult> {
   try {
     const actor = await requireEmployee();
+    // Пометку ставит только её автор: прямой руководитель видит пометки подчинённого, но не меняет
+    // их (ADR 0007, issue #170). Подложенный `employeeId` — это попытка записи за другого.
+    const targetId = String(formData.get("employeeId") ?? "").trim();
+    if (targetId && targetId !== actor.id) {
+      throw new InvariantError("Пометку ставит только сам сотрудник");
+    }
     const competencyId = String(formData.get("competencyId") ?? "");
     const status = String(formData.get("status") ?? "");
     const note = String(formData.get("note") ?? "");
