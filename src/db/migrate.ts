@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS idp_pool (
 CREATE TABLE IF NOT EXISTS idp_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   idp_id TEXT NOT NULL REFERENCES idps(id),
+  kind TEXT NOT NULL DEFAULT 'assignment',
   assignment_id TEXT REFERENCES idp_assignments(id),
   competency_id TEXT NOT NULL,
   competency_name TEXT NOT NULL,
@@ -422,16 +423,21 @@ function ensureAssignmentTables() {
   `);
 }
 
-function idpItemHasKind() {
+/**
+ * Старая схема хранила строку как `kind` + `body` (ADR 0006 до снимка задания). Признак — нет
+ * `assignment_name`: колонка `kind` теперь есть и в новой схеме (ADR 0012), поэтому по ней одной
+ * пересборку не запускаем — иначе `migrate()` стирал бы строки при каждом запуске.
+ */
+function idpItemNeedsRebuild() {
   const sqlite = getSqlite();
   const names = new Set(
     (sqlite.prepare("PRAGMA table_info(idp_items)").all() as { name: string }[]).map((row) => row.name),
   );
-  return names.has("kind") || !names.has("assignment_name");
+  return !names.has("assignment_name");
 }
 
 function rebuildIdpItems() {
-  if (!idpItemHasKind()) return;
+  if (!idpItemNeedsRebuild()) return;
   const sqlite = getSqlite();
   sqlite.exec(`
     PRAGMA foreign_keys = OFF;
@@ -439,6 +445,7 @@ function rebuildIdpItems() {
     CREATE TABLE idp_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       idp_id TEXT NOT NULL REFERENCES idps(id),
+      kind TEXT NOT NULL DEFAULT 'assignment',
       assignment_id TEXT REFERENCES idp_assignments(id),
       competency_id TEXT NOT NULL,
       competency_name TEXT NOT NULL,
@@ -642,6 +649,8 @@ export function migrate() {
   rebuildIdpItems();
   addColumnIfMissing("idp_assignments", "level", "level INTEGER");
   addColumnIfMissing("idp_items", "assignment_level", "assignment_level INTEGER");
+  // Старые строки остаются снимками заданий (ADR 0012): значение по умолчанию их не переписывает.
+  addColumnIfMissing("idp_items", "kind", "kind TEXT NOT NULL DEFAULT 'assignment'");
   retargetMergedCompetencies();
   ensureAchievementTables();
   ensureReadIndexes();

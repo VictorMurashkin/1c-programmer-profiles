@@ -5,8 +5,15 @@ import { deleteIdpItemAction, updateIdpItemAction } from "@/app/idp-actions";
 import { ActionForm } from "@/components/ActionForm";
 import { DateField } from "@/components/DateField";
 
+/**
+ * Строка плана. У задания из справочника ячейки «цель, узнать, проверить, тест, срок», у строки
+ * по компетенции (ADR 0012) — один текст, срок и те же статус, подтверждение и действия.
+ * `compact` — таблица группы, где нет ни одного задания: колонок «узнать», «проверить» и «тест» нет.
+ */
 export function IdpItemEdit({
   itemId,
+  kind,
+  compact,
   name,
   assignmentLevel,
   learnText,
@@ -20,6 +27,8 @@ export function IdpItemEdit({
   confirm,
 }: {
   itemId: number;
+  kind: "assignment" | "competency";
+  compact: boolean;
   name: string;
   assignmentLevel: number | null;
   learnText: string;
@@ -45,7 +54,9 @@ export function IdpItemEdit({
   return (
     <>
       <td>
-        {open ? (
+        {open && kind === "competency" ? (
+          <textarea className="field" name="text" form={formId} aria-label="Текст" rows={3} defaultValue={name} />
+        ) : open ? (
           <input className="field" name="name" form={formId} aria-label="Название" defaultValue={name} />
         ) : (
           <div className="font-medium">
@@ -54,22 +65,28 @@ export function IdpItemEdit({
           </div>
         )}
       </td>
-      <td>
-        {open ? (
-          <textarea className="field" name="learnText" form={formId} aria-label="Узнать" rows={3} defaultValue={learnText} />
-        ) : (
-          <p className="whitespace-pre-wrap">{learnText}</p>
-        )}
-        {learnExtra}
-      </td>
-      <td>
-        {open ? (
-          <textarea className="field" name="verifyText" form={formId} aria-label="Проверить" rows={3} defaultValue={verifyText} />
-        ) : (
-          <p className="whitespace-pre-wrap">{verifyText}</p>
-        )}
-      </td>
-      <td>{test}</td>
+      {compact ? null : kind === "competency" ? (
+        <td colSpan={3} />
+      ) : (
+        <>
+          <td>
+            {open ? (
+              <textarea className="field" name="learnText" form={formId} aria-label="Узнать" rows={3} defaultValue={learnText} />
+            ) : (
+              <p className="whitespace-pre-wrap">{learnText}</p>
+            )}
+            {learnExtra}
+          </td>
+          <td>
+            {open ? (
+              <textarea className="field" name="verifyText" form={formId} aria-label="Проверить" rows={3} defaultValue={verifyText} />
+            ) : (
+              <p className="whitespace-pre-wrap">{verifyText}</p>
+            )}
+          </td>
+          <td>{test}</td>
+        </>
+      )}
       <td>
         {open ? (
           <DateField name="dueOn" ariaLabel="Срок" form={formId} defaultValue={dueOn ?? ""} />

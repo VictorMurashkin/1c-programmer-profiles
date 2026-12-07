@@ -92,7 +92,8 @@ function groupItems(items: (typeof idpItems.$inferSelect)[]) {
   return order.map((competencyId) => {
     const rows = byComp.get(competencyId)!;
     const confirmed = rows.length > 0 && rows.every((row) => row.acceptedAt != null);
-    return { competencyId, name: rows[0].competencyName, requiredLevel: rows[0].requiredLevel, confirmed, rows };
+    const compact = rows.every((row) => row.kind === "competency");
+    return { competencyId, name: rows[0].competencyName, requiredLevel: rows[0].requiredLevel, confirmed, compact, rows };
   });
 }
 
@@ -177,9 +178,13 @@ export function IdpBlock({
               <thead>
                 <tr>
                   <th>Цель</th>
-                  <th>Узнать</th>
-                  <th>Проверить</th>
-                  <th>Тест</th>
+                  {group.compact ? null : (
+                    <>
+                      <th>Узнать</th>
+                      <th>Проверить</th>
+                      <th>Тест</th>
+                    </>
+                  )}
                   <th>Срок</th>
                   <th>Статус</th>
                   <th>Подтверждение</th>
@@ -197,6 +202,8 @@ export function IdpBlock({
                     <tr key={item.id} id={`item-${item.id}`}>
                       <IdpItemEdit
                         itemId={item.id}
+                        kind={item.kind}
+                        compact={group.compact}
                         name={item.assignmentName}
                         assignmentLevel={item.assignmentLevel}
                         learnText={item.learnText}

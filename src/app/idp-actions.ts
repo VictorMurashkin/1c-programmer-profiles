@@ -126,6 +126,24 @@ function readAssignmentTexts(formData: FormData) {
   return { name, learnText, verifyText };
 }
 
+/**
+ * Строка по компетенции без задания (ADR 0012): у неё только компетенция, произвольный текст
+ * и необязательный срок. Поля «узнать», «проверить», уровня и теста нет, справочник не меняется.
+ */
+function readCompetencyText(formData: FormData) {
+  const competencyId = String(formData.get("competencyId") ?? "").trim();
+  const text = String(formData.get("text") ?? "").trim();
+  if (!competencyId) throw new InvariantError("Нужна компетенция строки");
+  if (!text) throw new InvariantError("Нужен текст строки");
+  return { competencyId, text };
+}
+
+function itemKindFromForm(formData: FormData): "assignment" | "competency" {
+  const raw = String(formData.get("itemKind") ?? "assignment").trim();
+  if (raw === "assignment" || raw === "competency") return raw;
+  throw new InvariantError("Неизвестный вид строки ИПР");
+}
+
 function assertAssignableCompetency(competencyId: string) {
   const competency = getCompetency(competencyId);
   if (!competency || competency.type === "duty") {
@@ -245,51 +263,62 @@ export async function addIdpItemAction(_prev: ActionResult, formData: FormData, 
         throw new InvariantError("Нельзя править этот ИПР");
       }
       const idp = found;
+      const kind = itemKindFromForm(formData);
       const competencyIdRaw = String(formData.get("competencyId") ?? "");
-      const assignmentId = String(formData.get("assignmentId") ?? "").trim();
+      // Строка по компетенции (ADR 0012) проверяется до пула: пустая компетенция — это её ошибка,
+      // а не «компетенции нет в плане».
+      const competencyRow = kind === "competency" ? readCompetencyText(formData) : null;
       const dueOn = parseOptionalDue(String(formData.get("dueOn") ?? ""), idp.periodStart, idp.periodEnd);
       const db = getDb();
       const pool = poolForNewItem(idp, competencyIdRaw);
       assertAssignableCompetency(competencyIdRaw);
-      let competencyId = competencyIdRaw;
+      const competencyId = competencyIdRaw;
       let assignmentName: string;
       let learnText: string;
       let verifyText: string;
-      let assignmentLevel: number;
+      let assignmentLevel: number | null;
       let catalogId: string | null = null;
-      if (assignmentId) {
-        const catalog = getIdpAssignment(assignmentId);
-        if (!catalog || catalog.archived !== 0) {
-          throw new InvariantError("Задание не найдено в справочнике");
-        }
-        if (catalog.competencyId !== competencyIdRaw) {
-          throw new InvariantError("Это задание другой компетенции");
-        }
-        competencyId = competencyIdRaw;
-        assignmentName = catalog.name;
-        learnText = catalog.learnText;
-        verifyText = catalog.verifyText;
-        catalogId = catalog.id;
-        assignmentLevel = levelForPool(catalog.level, pool.row.requiredLevel, "Сначала задайте уровень на карточке задания");
+      if (competencyRow) {
+        // Справочник не меняется, теста и уровня у строки нет.
+        assignmentName = competencyRow.text;
+        learnText = "";
+        verifyText = "";
+        assignmentLevel = null;
       } else {
-        const texts = readAssignmentTexts(formData);
-        const existing = listActiveIdpAssignments(competencyId).find(
-          (row) => row.name.toLowerCase() === texts.name.toLowerCase(),
-        );
-        if (existing) {
-          assignmentName = existing.name;
-          learnText = existing.learnText;
-          verifyText = existing.verifyText;
-          catalogId = existing.id;
-          assignmentLevel = levelForPool(existing.level, pool.row.requiredLevel, "Сначала задайте уровень на карточке задания");
+        const assignmentId = String(formData.get("assignmentId") ?? "").trim();
+        if (assignmentId) {
+          const catalog = getIdpAssignment(assignmentId);
+          if (!catalog || catalog.archived !== 0) {
+            throw new InvariantError("Задание не найдено в справочнике");
+          }
+          if (catalog.competencyId !== competencyIdRaw) {
+            throw new InvariantError("Это задание другой компетенции");
+          }
+          assignmentName = catalog.name;
+          learnText = catalog.learnText;
+          verifyText = catalog.verifyText;
+          catalogId = catalog.id;
+          assignmentLevel = levelForPool(catalog.level, pool.row.requiredLevel, "Сначала задайте уровень на карточке задания");
         } else {
-          const level = levelForPool(parseAssignmentLevel(formData), pool.row.requiredLevel, "Нужен уровень задания");
-          const created = insertCatalogAssignment(competencyId, texts, level);
-          assignmentName = created.name;
-          learnText = created.learnText;
-          verifyText = created.verifyText;
-          catalogId = created.id;
-          assignmentLevel = level;
+          const texts = readAssignmentTexts(formData);
+          const existing = listActiveIdpAssignments(competencyId).find(
+            (row) => row.name.toLowerCase() === texts.name.toLowerCase(),
+          );
+          if (existing) {
+            assignmentName = existing.name;
+            learnText = existing.learnText;
+            verifyText = existing.verifyText;
+            catalogId = existing.id;
+            assignmentLevel = levelForPool(existing.level, pool.row.requiredLevel, "Сначала задайте уровень на карточке задания");
+          } else {
+            const level = levelForPool(parseAssignmentLevel(formData), pool.row.requiredLevel, "Нужен уровень задания");
+            const created = insertCatalogAssignment(competencyId, texts, level);
+            assignmentName = created.name;
+            learnText = created.learnText;
+            verifyText = created.verifyText;
+            catalogId = created.id;
+            assignmentLevel = level;
+          }
         }
       }
       getSqlite()
@@ -299,6 +328,7 @@ export async function addIdpItemAction(_prev: ActionResult, formData: FormData, 
             .insert(idpItems)
             .values({
               idpId: idp.id,
+              kind,
               assignmentId: catalogId,
               competencyId,
               competencyName: pool.row.competencyName,
@@ -315,7 +345,7 @@ export async function addIdpItemAction(_prev: ActionResult, formData: FormData, 
             })
             .returning({ id: idpItems.id })
             .get();
-          copyAssignmentTest(item.id, catalogId);
+          if (kind === "assignment") copyAssignmentTest(item.id, catalogId);
           db.update(idps).set({ status: "active", updatedAt: now() }).where(eq(idps.id, idp.id)).run();
           return true;
         })
@@ -336,8 +366,16 @@ export async function updateIdpItemAction(_prev: ActionResult, formData: FormDat
     const item = getIdpItem(Number(formData.get("itemId")));
     if (!item) throw new InvariantError("Задание не найдено");
     const idp = requireActiveManagedIdp(actor, item.idpId);
-    const texts = readAssignmentTexts(formData);
     const dueOn = parseOptionalDue(String(formData.get("dueOn") ?? ""), idp.periodStart, idp.periodEnd);
+    if (item.kind === "competency") {
+      // Строка по компетенции правится одним текстом: «узнать» и «проверить» у неё нет (ADR 0012).
+      const text = String(formData.get("text") ?? "").trim();
+      if (!text) throw new InvariantError("Нужен текст строки");
+      getDb().update(idpItems).set({ assignmentName: text, dueOn }).where(eq(idpItems.id, item.id)).run();
+      revalidateIdp(idp.employeeId, idp.id);
+      return null;
+    }
+    const texts = readAssignmentTexts(formData);
     getDb()
       .update(idpItems)
       .set({

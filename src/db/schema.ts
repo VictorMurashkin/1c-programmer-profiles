@@ -163,6 +163,8 @@ export const idpItems = sqliteTable("idp_items", {
   idpId: text("idp_id")
     .notNull()
     .references(() => idps.id),
+  /** Снимок задания справочника или строка по компетенции с одним произвольным текстом (ADR 0012). */
+  kind: text("kind", { enum: ["assignment", "competency"] }).notNull().default("assignment"),
   assignmentId: text("assignment_id").references(() => idpAssignments.id),
   competencyId: text("competency_id").notNull(),
   competencyName: text("competency_name").notNull(),

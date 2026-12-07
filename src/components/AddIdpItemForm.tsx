@@ -29,6 +29,7 @@ export function AddIdpItemForm({
   catalog: CatalogRow[];
 }) {
   const [competencyId, setCompetencyId] = useState(pool[0]?.competencyId ?? earlier[0]?.competencyId ?? "");
+  const [kind, setKind] = useState<"assignment" | "competency">("assignment");
   const [fromCatalog, setFromCatalog] = useState(false);
   const [level, setLevel] = useState("1");
   const selected =
@@ -46,6 +47,11 @@ export function AddIdpItemForm({
       action={addIdpItemAction}
       className="grid gap-2 md:grid-cols-2"
       beforeSubmit={(formData) => {
+        if (kind === "competency") {
+          if (!String(formData.get("competencyId") ?? "").trim()) return "Нужна компетенция строки";
+          if (!String(formData.get("text") ?? "").trim()) return "Нужен текст строки";
+          return null;
+        }
         if (String(formData.get("assignmentId") ?? "").trim()) return null;
         const name = String(formData.get("name") ?? "").trim();
         const learnText = String(formData.get("learnText") ?? "").trim();
@@ -56,6 +62,21 @@ export function AddIdpItemForm({
     >
       <h3 className="section-title md:col-span-2 mb-0">Добавить задание</h3>
       <input type="hidden" name="idpId" value={idpId} />
+      <label className="lbl">
+        Вид строки
+        <select
+          className="field"
+          name="itemKind"
+          value={kind}
+          onChange={(event) => {
+            setKind(event.target.value === "competency" ? "competency" : "assignment");
+            setFromCatalog(false);
+          }}
+        >
+          <option value="assignment">задание</option>
+          <option value="competency">строка по компетенции</option>
+        </select>
+      </label>
       <label className="lbl">
         Компетенция
         <select
@@ -74,48 +95,57 @@ export function AddIdpItemForm({
           ) : null}
         </select>
       </label>
-      <label className="lbl">
-        Из справочника
-        <select
-          key={competencyId}
-          className="field"
-          name="assignmentId"
-          defaultValue=""
-          onChange={(event) => setFromCatalog(event.target.value !== "")}
-        >
-          <option value="">новое задание</option>
-          {visible.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name}
-              {row.level != null ? ` · ур. ${row.level}` : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-      {fromCatalog ? null : (
-        <label className="lbl">
-          Уровень
-          <select className="field" name="level" value={levelValue} onChange={(event) => setLevel(event.target.value)}>
-            {choices.map((item) => (
-              <option key={item} value={String(item)}>
-                {item === 1 ? "1 · базовый" : item === 2 ? "2 · уверенный" : "3 · эксперт"}
-              </option>
-            ))}
-          </select>
+      {kind === "competency" ? (
+        <label className="lbl md:col-span-2">
+          Текст
+          <textarea className="field" name="text" rows={3} />
         </label>
+      ) : (
+        <>
+          <label className="lbl">
+            Из справочника
+            <select
+              key={competencyId}
+              className="field"
+              name="assignmentId"
+              defaultValue=""
+              onChange={(event) => setFromCatalog(event.target.value !== "")}
+            >
+              <option value="">новое задание</option>
+              {visible.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                  {row.level != null ? ` · ур. ${row.level}` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {fromCatalog ? null : (
+            <label className="lbl">
+              Уровень
+              <select className="field" name="level" value={levelValue} onChange={(event) => setLevel(event.target.value)}>
+                {choices.map((item) => (
+                  <option key={item} value={String(item)}>
+                    {item === 1 ? "1 · базовый" : item === 2 ? "2 · уверенный" : "3 · эксперт"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="lbl">
+            Название (если новое)
+            <input className="field" name="name" />
+          </label>
+          <label className="lbl">
+            Узнать
+            <textarea className="field" name="learnText" rows={3} />
+          </label>
+          <label className="lbl">
+            Проверить
+            <textarea className="field" name="verifyText" rows={3} />
+          </label>
+        </>
       )}
-      <label className="lbl">
-        Название (если новое)
-        <input className="field" name="name" />
-      </label>
-      <label className="lbl">
-        Узнать
-        <textarea className="field" name="learnText" rows={3} />
-      </label>
-      <label className="lbl">
-        Проверить
-        <textarea className="field" name="verifyText" rows={3} />
-      </label>
       <DateField label="Срок" name="dueOn" />
       <button className="btn-primary w-fit" type="submit">
         Добавить
