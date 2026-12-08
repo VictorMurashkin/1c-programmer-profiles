@@ -22,10 +22,17 @@ import {
 export const SKILL_TREE_MOTTO = "Навык не появляется сразу — он вырастает из предпосылки.";
 
 /**
- * Кто смотрит дерево. `own` — сам сотрудник: с личными пометками. `review` — руководитель или админ:
- * пометок в снимке нет вовсе (ADR 0007), поэтому они не уходят в клиент даже пустыми строками.
+ * Кто смотрит дерево. `own` — сам сотрудник: личные пометки с правом правки. `manager` — прямой
+ * руководитель: те же пометки только на чтение (ADR 0007). `review` — админ, который не является
+ * прямым руководителем: пометок в снимке нет вовсе, поэтому они не уходят в клиент даже пустыми строками.
  */
-export type SkillTreeMode = "own" | "review";
+export type SkillTreeMode = "own" | "manager" | "review";
+
+/**
+ * Что дерево делает с личным слоем: `edit` — сам сотрудник ставит пометки, `read` — прямой
+ * руководитель видит их без полей ввода, `hidden` — пометок нет ни в данных, ни в разметке.
+ */
+export type SkillTreeMarkAccess = "edit" | "read" | "hidden";
 
 /**
  * Подтверждение для панели узла (issue #133, ADR 0011): дата ручной записи приходит с сервера
@@ -132,13 +139,14 @@ function markRows(employeeId: string, jobId: string): TreeMarkRow[] {
 /**
  * Снимок дерева для страницы: должности, активный план, профиль, предпосылки, критерии,
  * материалы, строки плана и подтверждения. Одна точка сборки для `/me/skills` и карточки
- * сотрудника: страницы не считают дерево сами. Личный слой берётся только в режиме `own`.
+ * сотрудника: страницы не считают дерево сами. Личный слой берётся в режимах `own` и `manager`:
+ * сотрудник его правит, прямой руководитель только читает (ADR 0007).
  */
 export function loadSkillTreeSnapshot(employeeId: string, jobId: string, mode: SkillTreeMode): SkillTreeSnapshot {
   const currentJob = getJob(jobId);
   const active = getActiveIdp(employeeId);
   const targetJob = active ? getJob(active.targetJobId) : null;
-  const marks = mode === "own" ? markRows(employeeId, jobId) : [];
+  const marks = mode === "review" ? [] : markRows(employeeId, jobId);
 
   const materials = new Map<string, TreeLink[]>();
   for (const [competencyId, links] of listCompetencyLinks()) {

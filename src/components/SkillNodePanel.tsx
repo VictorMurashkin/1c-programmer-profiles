@@ -18,6 +18,12 @@ const LINK_KIND: Record<string, string> = {
   video: "Видео",
 };
 
+const MARK_LABEL: Record<string, string> = {
+  has: "есть",
+  in_progress: "в процессе",
+  lacks: "нет",
+};
+
 /**
  * Режим просмотра чужого сотрудника (issue #133, ADR 0007, 0011): блока пометки нет вовсе,
  * зато есть подтверждение — с источником, основанием и, у того, кто может менять карточку,
@@ -89,7 +95,8 @@ export function levelShort(node: Pick<SkillTreeNode, "currentLevel" | "targetLev
 
 /**
  * Карточка узла в панели справа: критерий профиля, предпосылка, материалы, личная пометка и строки плана.
- * В режиме просмотра чужого сотрудника вместо пометки стоит подтверждение (ADR 0007, 0011).
+ * В просмотре чужого сотрудника вместо формы пометки стоит подтверждение (ADR 0007, 0011); прямой
+ * руководитель видит там же пометку подчинённого текстом, без полей ввода (issue #170).
  * Размеров шрифта три: заголовок, текст и подпись; иерархия — весом и регистром.
  */
 export function SkillNodePanel({
@@ -99,6 +106,8 @@ export function SkillNodePanel({
   prerequisite,
   onOpenPrerequisite,
   review,
+  markAccess = "edit",
+  markOwnerId = "",
   onClose,
 }: {
   node: SkillTreeNode;
@@ -107,8 +116,12 @@ export function SkillNodePanel({
   /** Ближайшая предпосылка: соседний навык, который открывает этот. */
   prerequisite: { id: string; name: string } | null;
   onOpenPrerequisite: (id: string) => void;
-  /** `null` — свой кабинет: панель показывает личную пометку, подтверждения в ней нет. */
+  /** `null` — свой кабинет: панель показывает личную пометку с формой, подтверждения в ней нет. */
   review: SkillConfirmationReview | null;
+  /** `edit` — форма пометки, `read` — пометка текстом, `hidden` — пометок нет (ADR 0007, issue #170). */
+  markAccess?: "edit" | "read" | "hidden";
+  /** Владелец пометки в режиме правки: id уходит в форму, сервер сверяет его с вошедшим. */
+  markOwnerId?: string;
   onClose: () => void;
 }) {
   return (
@@ -211,12 +224,36 @@ export function SkillNodePanel({
       ) : (
         <section>
           <h3 className="skill-card__label">Пометка</h3>
-          <SkillMarkForm key={node.id} competencyId={node.id} name={node.name} status={node.mark} note={node.note} />
+          <SkillMarkForm
+            key={node.id}
+            employeeId={markOwnerId}
+            competencyId={node.id}
+            name={node.name}
+            status={node.mark}
+            note={node.note}
+          />
           <a className="link-accent skill-card__link" href="/me/marks">
             Все пометки по компетенциям
           </a>
         </section>
       )}
+
+      {/* Прямой руководитель читает пометку подчинённого текстом: полей ввода и ссылки на его список нет (issue #170). */}
+      {markAccess === "read" ? (
+        <section data-testid="skill-panel-mark">
+          <h3 className="skill-card__label">Пометка сотрудника</h3>
+          <p className="skill-card__text" data-testid="skill-panel-mark-status">
+            {MARK_LABEL[node.mark] ?? "не отмечено"}
+          </p>
+          {node.note ? (
+            <p className="skill-card__note" data-testid="skill-panel-mark-note">
+              {node.note}
+            </p>
+          ) : (
+            <p className="skill-card__note">Пояснения нет.</p>
+          )}
+        </section>
+      ) : null}
 
       <section>
         <h3 className="skill-card__label">Материалы</h3>

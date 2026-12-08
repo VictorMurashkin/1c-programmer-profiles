@@ -22,7 +22,7 @@ export default async function SkillTreePage() {
         <h1 className="page-title">Дерево навыков</h1>
       </div>
       {hasProfile || hasMarks || hasConfirmed ? (
-        <SkillTree data={data} motto={SKILL_TREE_MOTTO} />
+        <SkillTree data={data} motto={SKILL_TREE_MOTTO} markOwnerId={employee.id} />
       ) : (
         <p className="muted" data-testid="skill-tree-no-profile">
           У должности нет профиля с навыками — дерево появится, когда профиль заполнят. Личные пометки можно вести в

@@ -54,7 +54,6 @@ const CONFIRM_DENIED = "Нельзя подтвердить компетенци
 const REVOKE_DENIED = "Нельзя отозвать подтверждение этого сотрудника";
 const NEED_NOTE = "Нужно основание подтверждения";
 const NEED_REASON = "Нужна причина отзыва";
-const PRIVACY = "Пометки сотрудника видны только ему.";
 
 /** Снятый с формы POST: действие и тело настоящие, запись в базу не проходит. */
 type CapturedPost = { url: string; headers: Record<string, string>; body: Buffer };
@@ -325,7 +324,7 @@ function withBodyValue(captured: CapturedPost, from: string, to: string): Captur
   return { ...captured, body: Buffer.from(text.split(from).join(to), "utf8") };
 }
 
-test("критерий 1: руководитель открывает дерево из карточки и не видит личных пометок", async ({
+test("критерий 1: руководитель открывает дерево из карточки и видит пометки подчинённого только для чтения", async ({
   page,
 }, testInfo) => {
   await login(page);
@@ -345,7 +344,7 @@ test("критерий 1: руководитель открывает дерев
   // Подтверждение вне обеих должностей: оно держит навык в разделе «Вне профиля».
   await confirmViaCard(page, staffId, OUTSIDE, OUTSIDE_NOTE);
 
-  // Личная пометка с пояснением: её не должен увидеть никто, кроме автора (ADR 0007).
+  // Личная пометка с пояснением: её видит автор и его прямой руководитель, и только для чтения (ADR 0007, issue #170).
   await logout(page);
   await login(page, STAFF);
   await expect(page.getByRole("link", { name: "Сотрудники" })).toHaveCount(0);
@@ -397,7 +396,8 @@ test("критерий 1: руководитель открывает дерев
   await expect(targetPanel.getByTestId("skill-panel-rows"), "строки плана в панели").toContainText(ITEM_NAME);
   await expect(targetPanel.getByTestId("skill-panel-criteria"), "критерий навыка в панели").toBeVisible();
 
-  // Блока пометки нет: ни селекта статуса, ни ссылки на список пометок.
+  // Формы пометки нет: ни селекта статуса, ни ссылки на список пометок. Пометка подчинённого
+  // показывается в панели текстом (issue #170).
   await expect(targetPanel.getByLabel(/^Статус:/), "формы пометки в чужом дереве нет").toHaveCount(0);
   await expect(
     targetPanel.getByRole("link", { name: "Все пометки по компетенциям" }),
@@ -405,15 +405,24 @@ test("критерий 1: руководитель открывает дерев
   ).toHaveCount(0);
   await expect(targetPanel.getByTestId("skill-panel-confirmation"), "блок подтверждения есть").toBeVisible();
 
-  // Счётчик «Освоено» и легенда пометок скрыты, вместо них подпись о приватности.
-  await expect(page.getByTestId("skill-stat-mastered"), "счётчика «Освоено» нет").toHaveCount(0);
-  await expect(page.getByTestId("skill-stat-privacy"), "подпись о приватности есть").toHaveText(PRIVACY);
-  await expect(page.getByTestId("skill-legend-has"), "легенды пометок нет").toHaveCount(0);
-  await expect(page.getByTestId("skill-legend-in_progress"), "легенды «в процессе» нет").toHaveCount(0);
+  // Счётчик «Освоено» и легенда пометок есть: прямой руководитель видит личный слой подчинённого.
+  await expect(
+    page.getByTestId("skill-stat-mastered"),
+    "счётчик «Освоено» учитывает пометку подчинённого",
+  ).toHaveText("1");
+  await expect(page.getByTestId("skill-legend-has"), "легенда пометок есть").toBeVisible();
+  await expect(page.getByTestId("skill-stat-privacy"), "подписи о приватности нет").toHaveCount(0);
 
-  // Ни заливки, ни пояснения сотрудника: личный слой не пришёл даже в данные.
-  expect(new Set(await nodeMarks(page)), "ни одного узла с пометкой").toEqual(new Set(["none"]));
-  await expect(page.getByText(STAFF_NOTE), "пояснение сотрудника не показано").toHaveCount(0);
+  // Отмеченный навык: статус и пояснение видны, полей ввода нет.
+  await closeNodePanel(page);
+  const markedPanel = await openNode(page, MARKED);
+  await expect(markedPanel.getByTestId("skill-panel-mark-status"), "статус пометки виден").toHaveText("есть");
+  await expect(markedPanel.getByTestId("skill-panel-mark-note"), "пояснение сотрудника видно").toHaveText(STAFF_NOTE);
+  await expect(markedPanel.getByLabel(/^Статус:/), "формы пометки у руководителя нет").toHaveCount(0);
+
+  await closeNodePanel(page);
+  expect(await nodeMarks(page), "узел с пометкой «есть» залит").toContain("has");
+  await expect(page.getByTestId(`skill-badge-${MARKED}`), "пометка не стала подтверждением").toHaveCount(0);
 });
 
 test("критерий 2: подтверждение в узле зажигает звезду, повтор обновляет ту же строку", async ({
@@ -580,8 +589,11 @@ test("критерий 3 (негативный): в чужом дереве не
     "пометка руководителя записана ему",
   ).toEqual(expect.arrayContaining([expect.objectContaining({ competency_id: CURRENT, status: "has" })]));
   expect(marks(testInfo, STAFF.login), "пометок сотрудника не прибавилось").toEqual(beforeStaff);
+
+  // В дереве подчинённого по-прежнему только его собственная пометка (критерий 1), а навык из
+  // повторённого POST остаётся без пометки: запись ушла автору, а не в чужую карточку.
   await openTree(page, staffId);
-  expect(new Set(await nodeMarks(page)), "ни одного узла с пометкой").toEqual(new Set(["none"]));
+  await expect(skillNode(page, CURRENT)).toHaveAttribute("data-mark", "none");
 });
 
 test("критерий 4 (негативный): чужая учётка получает 404, повтор POST не меняет базу", async ({
