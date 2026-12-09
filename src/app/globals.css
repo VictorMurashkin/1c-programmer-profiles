@@ -172,6 +172,7 @@ a {
 
 .toolbar-inner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -204,6 +205,18 @@ a {
 .nav-link:focus-visible {
   color: var(--text);
   background: var(--toolbar-hover);
+}
+
+.suggestion-dialog {
+  margin: auto;
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  color: var(--text);
+}
+
+.suggestion-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
 }
 
 .btn,

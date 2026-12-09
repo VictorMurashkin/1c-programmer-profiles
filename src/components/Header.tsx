@@ -1,4 +1,5 @@
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SuggestionDialog } from "@/components/SuggestionDialog";
 import type { SessionEmployee } from "@/lib/auth";
 
 export function Header({
@@ -15,7 +16,7 @@ export function Header({
           <span className="pulse-dot" />
           Профили должностей
         </a>
-        <nav className="flex items-center gap-1">
+        <nav className="flex flex-wrap items-center gap-1">
           <a href="/" className="nav-link">
             Граф
           </a>
@@ -52,6 +53,12 @@ export function Header({
               Достижения
             </a>
           ) : null}
+          {employee?.isAdmin ? (
+            <a href="/admin/suggestions" className="nav-link">
+              Предложения
+            </a>
+          ) : null}
+          {employee ? <SuggestionDialog /> : null}
           {employee ? (
             <form action="/api/session" method="post">
               <input type="hidden" name="intent" value="logout" />

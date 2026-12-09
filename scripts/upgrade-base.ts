@@ -64,6 +64,7 @@ function assertSafeDbPath() {
 
 function main() {
   assertSafeDbPath();
+  // migrate() создаёт таблицу предложений. На базе для обновления она остаётся пустой.
   migrate();
   const db = getDb();
   const t = now();
@@ -225,7 +226,7 @@ function main() {
     .deferred(null);
 
   console.log(
-    "upgrade base: employees=4 idps=2 idp_assignments=3 idp_pool=3 idp_items=3 employee_competency_marks=2 competency_links=2 idp_assignment_questions=1 idp_item_questions=1 idp_item_attempts=1 achievements=30 employee_achievements=2 employee_competency_confirmations=2",
+    "upgrade base: employees=4 idps=2 idp_assignments=3 idp_pool=3 idp_items=3 employee_competency_marks=2 competency_links=2 idp_assignment_questions=1 idp_item_questions=1 idp_item_attempts=1 achievements=30 employee_achievements=2 employee_competency_confirmations=2 suggestions=0",
   );
 }
 
