@@ -9,6 +9,7 @@ import {
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import { ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_ICONS, ACHIEVEMENT_RULES } from "../lib/achievement-catalog";
+import { SUGGESTION_KINDS } from "../lib/suggestions";
 
 export const jobs = sqliteTable("jobs", {
   id: text("id").primaryKey(),
@@ -89,6 +90,18 @@ export const employees = sqliteTable("employees", {
   sessionVersion: integer("session_version").notNull().default(0),
   updatedAt: integer("updated_at").notNull(),
 }, (t) => [index("employees_manager").on(t.managerId)]);
+
+export const suggestions = sqliteTable("suggestions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  authorId: text("author_id")
+    .notNull()
+    .references(() => employees.id),
+  pagePath: text("page_path").notNull(),
+  feature: text("feature").notNull(),
+  kind: text("kind", { enum: SUGGESTION_KINDS }).notNull(),
+  body: text("body").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
 
 export const idps = sqliteTable("idps", {
   id: text("id").primaryKey(),
